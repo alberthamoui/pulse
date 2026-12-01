@@ -210,7 +210,7 @@
     const direct = !m.manual && playlists.find((c) => !c.hasTrack && !c.similar);
     const similar = !m.manual && playlists.find((c) => !c.hasTrack && c.similar);
     if (direct) items.push([pct(direct.weight), `how much of that playlist is ${m.track.artistName}`]);
-    if (similar) items.push([`~${pct(similar.weight)}`, 'a match score through similar artists you already have, not a share']);
+    if (similar) items.push([`~${pct(similar.weight)}`, 'this playlist’s share of the score from similar artists you already have']);
     if (m.candidates.some((c) => c.hasTrack)) items.push(['in', 'the song is already in that playlist']);
     if (m.candidates.some((c) => c.kind === 'Fallback')) items.push(['Fallback', 'your catch-all playlist, for when nothing fits']);
     items.push(['Cancel', 'back to PULSE without adding']);
