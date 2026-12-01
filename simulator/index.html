@@ -17,7 +17,7 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 17h6l3-8 5 15 3-7h7"/></svg>
       <div>
         <h1>Pulse simulator</h1>
-        <p class="lede">The device's firmware running in your browser: same screens, buttons and ranking, with a simulated Spotify. No ESP32 needed.</p>
+        <p class="lede">Pulse looks at the song playing on Spotify and suggests the playlists where it fits. This is its real firmware running in your browser, against a pretend Spotify account. No ESP32 needed.</p>
       </div>
     </div>
     <nav class="models" role="tablist" aria-label="Device model">
@@ -28,6 +28,20 @@
 
   <main class="layout">
     <section class="device-col" aria-label="Device">
+      <ol class="steps" id="steps" aria-label="How to use it">
+        <li data-step="1">
+          <button type="button" class="step" id="step-song-btn">
+            <i>1</i><span><b>Pick a song</b><small id="step-song">Song tab, on the right</small></span>
+          </button>
+        </li>
+        <li data-step="2">
+          <div class="step"><i>2</i><span><b>Press a button</b><small>Navigate or Confirm</small></span></div>
+        </li>
+        <li data-step="3">
+          <div class="step"><i>3</i><span><b>Choose a playlist</b><small>Navigate moves, Confirm adds</small></span></div>
+        </li>
+      </ol>
+
       <div class="stage" id="stage" role="tabpanel">
 
         <!-- Prototype: the breadboard from docs/device.jpeg -->
@@ -167,60 +181,81 @@
         </div>
       </div>
 
-      <div class="under-stage">
-        <ol class="states" aria-label="Firmware state">
-          <li data-state="Idle">Idle</li><li data-state="Loading">Loading</li><li data-state="Select">Select</li><li data-state="Done">Done</li><li data-state="Error">Error</li>
-        </ol>
-        <p class="keys"><kbd>N</kbd> or <kbd>↓</kbd> Navigate · <kbd>O</kbd> or <kbd>Enter</kbd> Confirm · hold Confirm 3 s on <b>PULSE</b> to re-sync</p>
+      <div class="guide" id="guide">
+        <p class="status-line" id="status-line" aria-live="polite"></p>
+        <dl class="legend" id="legend" aria-label="What the screen shows" hidden></dl>
+        <p class="keys">Keyboard: <kbd>N</kbd> or <kbd>↓</kbd> Navigate · <kbd>O</kbd> or <kbd>Enter</kbd> Confirm · hold Confirm 3 s on <b>PULSE</b> to re-sync every playlist</p>
       </div>
 
-      <details class="serial" open>
-        <summary>Serial monitor <span>115200 baud</span></summary>
-        <div class="serial-tools"><button type="button" id="serial-clear">Clear</button></div>
+      <details class="hood" id="hood">
+        <summary>Under the hood <span>firmware state and Serial monitor, 115200 baud</span></summary>
+        <div class="hood-bar">
+          <ol class="states" aria-label="Firmware state">
+            <li data-state="Idle">Idle</li><li data-state="Loading">Loading</li><li data-state="Select">Select</li><li data-state="Done">Done</li><li data-state="Error">Error</li>
+          </ol>
+          <button type="button" id="serial-clear">Clear log</button>
+        </div>
         <pre id="serial" aria-live="off"></pre>
       </details>
     </section>
 
     <aside class="panel" aria-label="Simulated Spotify">
-      <section class="card">
+      <div class="panel-tabs" role="tablist" aria-label="Simulated Spotify">
+        <button type="button" role="tab" id="ptab-song" aria-controls="pane-song" data-pane="song">Song</button>
+        <button type="button" role="tab" id="ptab-playlists" aria-controls="pane-playlists" data-pane="playlists">Playlists<i class="dot" aria-hidden="true"></i></button>
+        <button type="button" role="tab" id="ptab-scenarios" aria-controls="pane-scenarios" data-pane="scenarios">Scenarios</button>
+      </div>
+
+      <section class="pane" id="pane-song" role="tabpanel" aria-labelledby="ptab-song">
         <h2>Playing on Spotify</h2>
-        <p class="sub">Pick a song, then press Navigate or Confirm on the device.</p>
-        <div class="songs" id="songs" role="radiogroup" aria-label="Song playing"></div>
+        <p class="sub">The device reads this when you press a button. Change it whenever you like.</p>
+        <div role="radiogroup" aria-label="Song playing">
+          <div class="songs" id="songs"></div>
+          <details class="edge" id="edge">
+            <summary>Edge cases <span id="edge-count"></span></summary>
+            <div class="songs" id="songs-edge"></div>
+          </details>
+        </div>
       </section>
 
-      <section class="card">
-        <h2>Conditions</h2>
+      <section class="pane" id="pane-playlists" role="tabpanel" aria-labelledby="ptab-playlists" hidden>
+        <h2>Your playlists</h2>
+        <p class="sub">What's on Spotify, and whether the device has an up-to-date copy. Songs you add show up here.</p>
+        <ul class="playlists" id="playlists"></ul>
+      </section>
+
+      <section class="pane" id="pane-scenarios" role="tabpanel" aria-labelledby="ptab-scenarios" hidden>
+        <h2>Network and settings</h2>
+        <p class="sub">Break things and see how the device copes. Press a button after each change.</p>
         <div class="row">
-          <span>Wi-Fi</span>
-          <label class="switch"><input type="checkbox" id="opt-wifi"><i></i></label>
+          <span class="label">Wi-Fi<small>Off: the device can't reach Spotify</small></span>
+          <label class="switch"><input type="checkbox" id="opt-wifi" aria-label="Wi-Fi"><i></i></label>
         </div>
-        <div class="row">
-          <span>Spotify API</span>
+        <div class="row stack">
+          <span class="label">Spotify API<small>How Spotify answers the device</small></span>
           <div class="seg" id="opt-api" role="radiogroup" aria-label="Spotify API">
-            <button role="radio" data-value="ok">OK</button>
-            <button role="radio" data-value="rate">Rate limited</button>
-            <button role="radio" data-value="auth">Token revoked</button>
+            <button type="button" role="radio" data-value="ok">OK</button>
+            <button type="button" role="radio" data-value="rate">Rate limited</button>
+            <button type="button" role="radio" data-value="auth">Token revoked</button>
           </div>
         </div>
         <div class="row">
-          <span>Last.fm key <small>secrets.h</small></span>
-          <label class="switch"><input type="checkbox" id="opt-lastfm"><i></i></label>
+          <span class="label">Last.fm key<small>Off: no suggestions for new artists</small></span>
+          <label class="switch"><input type="checkbox" id="opt-lastfm" aria-label="Last.fm key"><i></i></label>
         </div>
         <div class="row">
-          <span>Fallback playlist <small>secrets.h</small></span>
-          <label class="switch"><input type="checkbox" id="opt-fallback"><i></i></label>
+          <span class="label">Fallback playlist<small>Off: no catch-all option in the list</small></span>
+          <label class="switch"><input type="checkbox" id="opt-fallback" aria-label="Fallback playlist"><i></i></label>
         </div>
-      </section>
 
-      <section class="card">
-        <h2>Your playlists</h2>
-        <p class="sub">What Spotify has, and whether the profile on the device's flash is up to date.</p>
-        <ul class="playlists" id="playlists"></ul>
+        <h2 class="gap">Sync</h2>
+        <p class="sub">The device keeps a copy of each playlist and only re-reads the ones that changed on Spotify.</p>
         <div class="actions">
-          <button type="button" id="act-edit">Edit one from your phone</button>
+          <button type="button" id="act-edit">Edit a playlist from your phone</button>
           <button type="button" id="act-restart">Restart device</button>
           <button type="button" id="act-reset" class="quiet">Factory reset</button>
         </div>
+        <p class="note" id="edit-note" aria-live="polite"></p>
       </section>
     </aside>
   </main>

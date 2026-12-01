@@ -56,26 +56,27 @@
   ];
 
   // Songs that can be "playing". in: playlists that already have this exact track.
+  // main: shown first in the panel, the rest are under "Edge cases".
   const SONGS = [
-    { id: 'tr-letithappen', name: 'Let It Happen', artist: 'Tame Impala', in: [],
-      hint: 'In 3 playlists: ranked by share' },
+    { id: 'tr-letithappen', name: 'Let It Happen', artist: 'Tame Impala', in: [], main: true,
+      hint: 'The artist is in 3 playlists: best match first' },
+    { id: 'tr-blinding', name: 'Blinding Lights', artist: 'The Weeknd', in: ['pl-drive', 'pl-party'], main: true,
+      hint: 'Already in 2 playlists: those are marked "in"' },
+    { id: 'tr-aguas', name: 'Águas de Março', artist: 'Elis Regina', in: [], main: true,
+      hint: 'New artist: suggested through similar artists' },
+    { id: 'tr-garage', name: 'Garage Demo #3', artist: "The Neighbours' Band", in: [], main: true,
+      hint: 'Unknown everywhere: you pick from every playlist' },
     { id: 'tr-getlucky', name: 'Get Lucky', artist: 'Daft Punk', in: [],
-      hint: 'In 4 playlists: the list scrolls' },
-    { id: 'tr-blinding', name: 'Blinding Lights', artist: 'The Weeknd', in: ['pl-drive', 'pl-party'],
-      hint: 'Already in 2 playlists: marked "in"' },
+      hint: 'More matches than fit on the screen: the list scrolls' },
     { id: 'tr-everything', name: 'Everything In Its Right Place', artist: 'Radiohead', in: [],
-      hint: 'Long title: the header scrolls' },
-    { id: 'tr-aguas', name: 'Águas de Março', artist: 'Elis Regina', in: [],
-      hint: 'Artist in no playlist: Last.fm (~)' },
+      hint: 'Title too long for the screen: it scrolls' },
     { id: 'tr-showme', name: 'Show Me How', artist: 'Men I Trust', in: [],
-      hint: 'Only in the fallback: Last.fm (~)' },
-    { id: 'tr-garage', name: 'Garage Demo #3', artist: "The Neighbours' Band", in: [],
-      hint: 'No match anywhere: manual list' },
+      hint: 'Only in your fallback playlist: treated as a new artist' },
     { id: 'local', name: 'voice memo.m4a', artist: 'Me', local: true,
-      hint: 'Local file: can’t be added' },
+      hint: 'A local file: Spotify can’t add it to a playlist' },
     { id: 'podcast', name: 'Episode 112: Synths', artist: 'A podcast', podcast: true,
-      hint: 'Podcast: not a song' },
-    { id: 'none', name: 'Nothing playing', artist: '', none: true, hint: 'Spotify is idle' },
+      hint: 'A podcast episode: not a song' },
+    { id: 'none', name: 'Nothing playing', artist: '', none: true, hint: 'Spotify is paused: nothing to look up' },
   ];
 
   // artist.getSimilar. Artists missing here are unknown to Last.fm (error 6).
