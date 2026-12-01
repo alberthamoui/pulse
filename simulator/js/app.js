@@ -4,7 +4,8 @@
   'use strict';
 
   const L = window.LIBRARY;
-  const $ = (sel, root = document) => root.querySelector(sel);
+  const cfg = window.cfg;
+  const $ =(sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const prefs = {
     get(key, fallback) {
@@ -76,15 +77,205 @@
     onSerial(line, ms) {
       serialLine(line, ms);
       if (line.startsWith('[profiles]')) schedulePlaylists();
+      guideSerial(line);
     },
     onState(state) {
       for (const li of $$('.states li')) li.classList.toggle('on', li.dataset.state === state);
+      guideState(state);
     },
     onPower(on) {
       stage.classList.toggle('off', !on);
       if (!on) for (const li of $$('.states li')) li.classList.remove('on');
+      guidePower(on);
     },
   });
+
+  // ---- Guide: the steps, what's happening and what the screen shows --------------------
+
+  // Plain-language help for each error the screen can show (backend.cpp errorMessage)
+  const ERROR_HELP = {
+    'No Wi-Fi': 'Wi-Fi is off. Turn it back on in Scenarios.',
+    'Nothing playing': 'Spotify isn’t playing a song (a podcast doesn’t count). Pick one in the Song tab.',
+    'Local file': 'Local files aren’t in Spotify’s catalog, so they can’t go in a playlist.',
+    'No playlists': 'There’s no playlist to add it to.',
+    'API busy': 'Spotify is rate limiting the device. Set the API back to OK in Scenarios.',
+    'Reauthorize': 'The Spotify token was revoked. Set the API back to OK in Scenarios. On the real device you’d run get_refresh_token.py.',
+    'API error': 'Spotify answered with an error.',
+  };
+
+  const statusLine = $('#status-line');
+  const legend = $('#legend');
+  const steps = $$('#steps li');
+  const guide = {
+    booting: true,
+    state: null,
+    prev: null,
+    loadingFrom: null, // the state that started the current Loading
+    resync: false,
+    bootIssue: '', // error message seen while booting
+    last: null, // what happened last time, kept on PULSE until the next press
+    lastFailed: false,
+  };
+
+  const em = (text) => ({ em: text });
+
+  function say(parts) {
+    statusLine.textContent = '';
+    for (const part of [].concat(parts)) {
+      if (typeof part === 'string') {
+        statusLine.append(part);
+      } else {
+        const b = document.createElement('b');
+        b.textContent = part.em;
+        statusLine.append(b);
+      }
+    }
+  }
+
+  function errorParts(message) {
+    return [`The device shows “${message}”. `, ERROR_HELP[message] || ''];
+  }
+
+  function guideSerial(line) {
+    if (line.startsWith('[sm] resyncing')) guide.resync = true;
+    if (line.startsWith('[sm] cancelled')) guide.last = ['Cancelled: nothing added.'];
+    if (line.startsWith('[sm] timeout')) {
+      guide.last = [`Nothing pressed for ${cfg.SELECT_TIMEOUT_MS / 1000} s, so the device went back: nothing added.`];
+    }
+    if (guide.booting) {
+      if (line.startsWith('[wifi] failed')) guide.bootIssue = 'No Wi-Fi';
+      else if (line.startsWith('[auth] failed')) guide.bootIssue = 'Reauthorize';
+      else if (line.includes('429')) guide.bootIssue = 'API busy';
+    }
+  }
+
+  function guideState(state) {
+    guide.prev = guide.state;
+    guide.state = state;
+    const m = device.machine;
+    if (guide.booting) {
+      // machine.begin() enters IDLE once setup() is over
+      guide.booting = false;
+      if (guide.bootIssue) {
+        guide.last = ['Started without syncing. ', ...errorParts(guide.bootIssue).slice(1)];
+        guide.lastFailed = true;
+      }
+    }
+    if (state === 'Loading') {
+      guide.loadingFrom = guide.prev;
+      guide.last = null;
+    } else {
+      guide.resync = false;
+    }
+    if (state === 'Done') {
+      if (m.line1 === 'Added to') guide.last = ['Added ', em(m.track.name), ' to ', em(m.line2), '.'];
+      else if (m.line1 === 'Already in') guide.last = [em(m.track.name), ' was already in ', em(m.line2), ', so nothing changed.'];
+      else guide.last = ['Every playlist re-synced.'];
+    }
+    if (state === 'Error') guide.last = errorParts(m.line1);
+    if (state === 'Loading' || state === 'Done') guide.lastFailed = false;
+    if (state === 'Error') guide.lastFailed = true;
+    renderGuide();
+  }
+
+  function guidePower(on) {
+    if (on) {
+      Object.assign(guide, { booting: true, state: null, prev: null, resync: false, bootIssue: '', last: null, lastFailed: false });
+    }
+    renderGuide();
+  }
+
+  function selectParts(m) {
+    const artist = em(m.track.artistName);
+    const how = ' Navigate moves down the list, Confirm adds the song to the highlighted one.';
+    if (m.manual) {
+      const why = cloud.state.lastfm ? 'and Last.fm found nothing close' : 'and the Last.fm key is off';
+      return [artist, ` isn’t in any of your playlists ${why}, so here they all are, A to Z.`, how];
+    }
+    if (m.candidates.some((c) => c.similar)) {
+      return [artist, ' isn’t in any of your playlists yet, so these come from similar artists on Last.fm.', how];
+    }
+    return ['Playlists that already have ', artist, ', best match first.', how];
+  }
+
+  function pct(weight) {
+    const p = Math.round(weight * 100);
+    return p < 1 ? '<1%' : `${p}%`;
+  }
+
+  // Explains only the marks that are on the screen right now
+  function renderLegend(m) {
+    const items = [];
+    const playlists = m.candidates.filter((c) => c.kind === 'Playlist');
+    const direct = !m.manual && playlists.find((c) => !c.hasTrack && !c.similar);
+    const similar = !m.manual && playlists.find((c) => !c.hasTrack && c.similar);
+    if (direct) items.push([pct(direct.weight), `how much of that playlist is ${m.track.artistName}`]);
+    if (similar) items.push([`~${pct(similar.weight)}`, 'a match score through similar artists you already have, not a share']);
+    if (m.candidates.some((c) => c.hasTrack)) items.push(['in', 'the song is already in that playlist']);
+    if (m.candidates.some((c) => c.kind === 'Fallback')) items.push(['Fallback', 'your catch-all playlist, for when nothing fits']);
+    items.push(['Cancel', 'back to PULSE without adding']);
+
+    legend.textContent = '';
+    for (const [mark, meaning] of items) {
+      const dt = document.createElement('dt');
+      dt.textContent = mark;
+      const dd = document.createElement('dd');
+      dd.textContent = meaning;
+      legend.append(dt, dd);
+    }
+    legend.hidden = false;
+  }
+
+  function renderGuide() {
+    const m = device.machine;
+    let active = 0; // the step the user is on; 4 = all done
+    let failed = false;
+    legend.hidden = true;
+
+    if (!device.on) {
+      say('Restarting…');
+    } else if (guide.booting) {
+      say('Starting up: connecting to Wi-Fi, signing in to Spotify and syncing your playlists. The first boot reads every playlist, so it takes a few seconds.');
+    } else {
+      switch (guide.state) {
+        case 'Idle':
+          active = 2;
+          if (guide.last && guide.lastFailed) say(guide.last);
+          else if (guide.last) say([...guide.last, ' Pick another song or press a button again.']);
+          else say(['Ready. Press ', em('Navigate'), ' or ', em('Confirm'), ' and the device looks up the song playing on Spotify.']);
+          break;
+        case 'Loading':
+          active = guide.loadingFrom === 'Select' ? 3 : 2;
+          if (guide.resync) say('Re-reading every playlist from Spotify…');
+          else if (guide.loadingFrom === 'Select') say(['Adding ', em(m.track.name), ' on Spotify…']);
+          else say('Asking Spotify what’s playing and ranking your playlists…');
+          break;
+        case 'Select':
+          active = 3;
+          say(selectParts(m));
+          renderLegend(m);
+          break;
+        case 'Done':
+          active = 4;
+          say(guide.last);
+          break;
+        case 'Error':
+          active = guide.loadingFrom === 'Select' ? 3 : 2;
+          failed = true;
+          say(guide.last);
+          break;
+        default:
+          break;
+      }
+    }
+
+    steps.forEach((li, i) => {
+      const n = i + 1;
+      li.classList.toggle('done', n < active);
+      li.classList.toggle('on', n === active && !failed);
+      li.classList.toggle('error', n === active && failed);
+    });
+  }
 
   // ---- Buttons ------------------------------------------------------------------
 
@@ -201,10 +392,12 @@
 
   function fitProduct() {
     const width = stage.clientWidth;
-    // Room for the case turned to either side
-    if (width) product.style.setProperty('--s', Math.min(1.3, width / 720).toFixed(3));
+    // Room for the case turned to either side, and short enough to keep the guide in view
+    const byHeight = Math.max(0.6, (window.innerHeight * 0.52) / 520);
+    if (width) product.style.setProperty('--s', Math.min(1.3, width / 720, byHeight).toFixed(3));
   }
   new ResizeObserver(fitProduct).observe(stage);
+  window.addEventListener('resize', fitProduct);
 
   function applyTurn() {
     box.style.setProperty('--rx', `${turn.rx}deg`);
@@ -237,9 +430,48 @@
   }
   for (const b of $$('.finishes button')) b.addEventListener('click', () => setFinish(b.dataset.finish));
 
+  // ---- Panel: tabs ----------------------------------------------------------------------
+
+  const PANES = ['song', 'playlists', 'scenarios'];
+  const playlistsDot = $('#ptab-playlists .dot');
+
+  function showPane(name) {
+    for (const tab of $$('.panel-tabs [role="tab"]')) {
+      const on = tab.dataset.pane === name;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+    }
+    for (const pane of PANES) $(`#pane-${pane}`).hidden = pane !== name;
+    if (name === 'playlists') playlistsDot.classList.remove('on');
+    prefs.set('pane', name);
+  }
+
+  for (const tab of $$('.panel-tabs [role="tab"]')) {
+    tab.addEventListener('click', () => showPane(tab.dataset.pane));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const i = PANES.indexOf(tab.dataset.pane);
+      const next = PANES[(i + (e.key === 'ArrowRight' ? 1 : PANES.length - 1)) % PANES.length];
+      showPane(next);
+      $(`#ptab-${next}`).focus();
+    });
+  }
+
+  // Step 1 points at the Song tab
+  $('#step-song-btn').addEventListener('click', () => {
+    showPane('song');
+    if (window.matchMedia('(max-width: 1040px)').matches) {
+      $('.panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
   // ---- Panel: song ----------------------------------------------------------------------
 
   const songs = $('#songs');
+  const songsEdge = $('#songs-edge');
+  const edge = $('#edge');
+  $('#edge-count').textContent = `(${L.SONGS.filter((s) => !s.main).length})`;
   for (const song of L.SONGS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -257,11 +489,14 @@
     hint.textContent = song.hint;
     b.append(title, hint);
     b.addEventListener('click', () => cloud.set('playing', song.id));
-    songs.append(b);
+    (song.main ? songs : songsEdge).append(b);
   }
 
   function renderSongs() {
-    for (const b of $$('.song', songs)) b.setAttribute('aria-checked', String(b.dataset.id === cloud.state.playing));
+    for (const b of $$('.song')) b.setAttribute('aria-checked', String(b.dataset.id === cloud.state.playing));
+    const song = cloud.song(cloud.state.playing);
+    if (song && !song.main) edge.open = true;
+    $('#step-song').textContent = !song || song.none ? 'Nothing playing' : `${song.name} · ${song.artist}`;
   }
 
   // ---- Panel: conditions ----------------------------------------------------------------
@@ -340,13 +575,22 @@
     setTimeout(() => device.powerOn(), 450);
   }
 
-  $('#act-restart').addEventListener('click', restart);
-  $('#act-edit').addEventListener('click', () => cloud.editElsewhere());
+  const editNote = $('#edit-note');
+
+  $('#act-restart').addEventListener('click', () => {
+    editNote.textContent = '';
+    restart();
+  });
+  $('#act-edit').addEventListener('click', () => {
+    const p = cloud.editElsewhere();
+    editNote.textContent = `Added a track to “${p.name}” on Spotify. Restart the device: only that playlist gets re-read.`;
+  });
   $('#act-reset').addEventListener('click', () => {
     if (!window.confirm('Erase the device’s flash and restore the example playlists?')) return;
     window.PulseFlash.erase();
     cloud.reset();
     serial.textContent = '';
+    editNote.textContent = '';
     restart();
   });
 
@@ -354,6 +598,7 @@
 
   cloud.onChange((detail) => {
     highlight = detail.added || detail.edited || highlight;
+    if ((detail.added || detail.edited) && $('#pane-playlists').hidden) playlistsDot.classList.add('on');
     renderSongs();
     renderConditions();
     schedulePlaylists();
@@ -366,6 +611,8 @@
     if (['proto', 'product'].includes(model)) showModel(model);
   });
   setFinish(prefs.get('finish', 'graphite'));
+  const savedPane = prefs.get('pane', 'song');
+  showPane(PANES.includes(savedPane) ? savedPane : 'song');
   applyTurn();
   renderSongs();
   renderConditions();

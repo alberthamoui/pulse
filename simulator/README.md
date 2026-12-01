@@ -22,12 +22,13 @@ python -m http.server 8000 --directory simulator
 | White button, <kbd>O</kbd> or <kbd>Enter</kbd> | Confirm: on `PULSE` looks up the song, on the list adds to the selected playlist |
 | Hold Confirm 3 s on `PULSE` | Re-syncs every playlist |
 
-The panel on the right is the outside world. You can:
+The three steps above the device show where you are, and the line under it says what just happened and explains the marks on the screen (`%`, `~`, `in`, Fallback, Cancel). The firmware state and the Serial log are under **Under the hood**.
 
-- Change the song playing. Each one hits a different path: ranking, the `in` mark, Last.fm `~` suggestions, the manual list, a local file, a podcast.
-- Turn Wi-Fi off, make the Spotify API rate-limit or revoke the token.
-- Turn the Last.fm key or the fallback playlist off.
-- "Edit one from your phone", then restart the device and watch only that playlist get re-read.
+The panel on the right is the outside world, in three tabs:
+
+- **Song**: what's playing on Spotify. The first four cover the main paths: ranking, the `in` mark, Last.fm `~` suggestions and the manual list. **Edge cases** has the rest: a scrolling list, a long title, an artist only in the fallback, a local file, a podcast and nothing playing.
+- **Playlists**: what Spotify has, and whether the device's copy is up to date. A dot on the tab means something changed there.
+- **Scenarios**: turn Wi-Fi off, make the Spotify API rate-limit or revoke the token, turn the Last.fm key or the fallback playlist off. "Edit a playlist from your phone", then restart the device and watch only that playlist get re-read.
 
 Your library and the device's flash are kept in `localStorage`, so a reload works like a reboot. **Factory reset** clears both.
 
@@ -53,7 +54,7 @@ What's simulated rather than ported: Wi-Fi, HTTPS and the Spotify and Last.fm AP
 ## Files
 
 ```
-index.html          the page: both models, the panel and the Serial monitor
+index.html          the page: the steps, both models, the panel and the Serial monitor
 css/style.css       the look, including the CSS 3D case
 js/fonts.js         U8g2 font data (generated, don't edit)
 js/u8g2.js          the slice of U8g2 that display.cpp uses
@@ -61,5 +62,5 @@ js/config.js        mirror of firmware/include/config.h
 js/library.js       example playlists, songs and similar artists
 js/cloud.js         simulated Wi-Fi, Spotify and Last.fm
 js/firmware.js      the firmware port
-js/app.js           wires the device to the page
+js/app.js           wires the device to the page and explains what it's doing
 ```
